@@ -1,65 +1,111 @@
 # SSAS to Google Drive Pipeline
 
-Pipeline en .NET que extrae datos desde **Azure Analysis Services (SSAS)** y los exporta a **Google Drive** como archivos CSV.
-
-## Estructura del proyecto
-
-```
-prueba-conexion-dotnet/
-├── ssas-connector/       # Prueba de conectividad básica al cubo
-├── ssas-query/           # Query DAX con output en consola
-├── ssas-exporter/        # Exporta múltiples reportes a CSV local
-├── ssas-full-exporter/   # Exporta CSVs y los sube a Drive (service account)
-└── ssas-oauth-drive/     # ⭐ PIPELINE COMPLETO — exporta a Drive con OAuth2
-```
+Pipeline .NET que extrae datos desde **Azure Analysis Services** y los sube a **Google Drive** como CSVs.
 
 ---
 
-## Carpetas
+## Requisitos
 
-### `ssas-connector`
-Prueba de conexión básica. Obtiene un token Azure, conecta al cubo ADOMD y ejecuta `COUNTROWS(FactVentas)`. Sirve para validar que las credenciales y la red funcionan.
-
-### `ssas-query`
-Ejecuta una query DAX de `SUMMARIZECOLUMNS` (ventas por categoría y año) y muestra el resultado en consola. Útil para probar queries nuevas antes de exportarlas.
-
-### `ssas-exporter`
-Exporta 5 reportes DAX a archivos CSV en la carpeta local `exports/`. Los archivos quedan con timestamp en el nombre.
-
-Reportes: ventas por categoría, vendedor, cliente, canal y resumen general.
-
-### `ssas-full-exporter`
-Igual que `ssas-exporter` pero sube los CSVs a Google Drive usando una **service account** (JSON key). Los CSVs locales se eliminan tras subirse.
-
-Requiere: `credentials/service_account.json`
-
-### `ssas-oauth-drive` ⭐
-**El pipeline completo y en producción.** Hace todo el flujo:
-1. Autentica con Azure usando Client Secret
-2. Conecta al cubo SSAS y ejecuta 5 queries DAX
-3. Genera los CSVs localmente
-4. Autentica con Google via **OAuth2** (abre navegador la primera vez, luego usa el token guardado)
-5. Crea estructura de carpetas `dia/hora` en Google Drive
-6. Sube los CSVs y elimina los locales
-
-Ver [ssas-oauth-drive/README.md](ssas-oauth-drive/README.md) para instrucciones detalladas de autenticación.
+- .NET 10
+- Acceso a Azure AD (Client Secret)
+- Archivo `credentials/oauth_client.json` en `ssas-oauth-drive/` (descargado de Google Cloud Console)
 
 ---
 
-## Variables de entorno requeridas
+## Configuración inicial
 
-Todos los proyectos usan estas 3 variables de entorno de Azure:
+Las credenciales viven en el archivo `.env` en la raíz del proyecto (no se sube a git).
+
+Copiar el template y rellenar con los valores reales:
 
 ```bash
-export AZURE_TENANT_ID="tu-tenant-id"
-export AZURE_CLIENT_ID="tu-client-id"
-export AZURE_CLIENT_SECRET="tu-client-secret"
+cp .env.example .env
+# editar .env con tenant ID, client ID y client secret de Azure
+```
+
+Cargar antes de correr cualquier proyecto:
+
+```bash
+# desde la raíz
+source .env
+
+# si ya estás dentro de una subcarpeta
+source ../.env
 ```
 
 ---
 
-## Cubo SSAS
+## Proyectos
 
-- **Servidor:** `asazure://eastus.asazure.windows.net/dakylabssas`
-- **Base de datos:** `DakyLabCubo`
-- **Autenticación:** Azure AD Client Secret → token Bearer
+| Carpeta | Qué hace | Cuándo usarla |
+|---------|----------|---------------|
+| `ssas-connector` | Conecta al cubo y cuenta filas | Verificar que las credenciales funcionan |
+| `ssas-query` | Ejecuta una query DAX y muestra el resultado en consola | Probar queries nuevas |
+| `ssas-exporter` | Exporta 5 reportes a CSV en `exports/` local | Generar CSVs sin subir a Drive |
+| `ssas-full-exporter` | Exporta + sube a Drive con service account | Versión anterior, requiere `service_account.json` |
+| `ssas-oauth-drive` ⭐ | **Pipeline completo** — exporta y sube a Drive con OAuth2 | **Uso en producción** |
+
+---
+
+## Correr el pipeline completo
+
+```bash
+source .env && cd ssas-oauth-drive && dotnet run
+```
+
+**Primera vez:** abre el navegador para autenticar con Google. Después guarda el token y no vuelve a pedir auth.
+
+**Output esperado:**
+```
+Conectando al cubo SSAS...
+Conectado al cubo!
+Exportando ventas_por_categoria... 468 filas ✅
+Exportando ventas_por_vendedor...  288 filas ✅
+Exportando ventas_por_cliente...    60 filas ✅
+Exportando ventas_por_canal...     144 filas ✅
+Exportando resumen_general...       12 filas ✅
+
+5 CSVs generados!
+
+Autenticando con Google...
+Autenticado con Google!
+Creando estructura 20260506/1020 en Drive...
+Subiendo ventas_por_categoria_*.csv... ✅
+Subiendo ventas_por_vendedor_*.csv...  ✅
+Subiendo ventas_por_cliente_*.csv...   ✅
+Subiendo ventas_por_canal_*.csv...     ✅
+Subiendo resumen_general_*.csv...      ✅
+
+Todo completado!
+Drive: https://drive.google.com/drive/folders/...
+```
+
+---
+
+## Correr otros proyectos
+
+```bash
+source .env && cd ssas-connector && dotnet run
+source .env && cd ssas-query && dotnet run
+source .env && cd ssas-exporter && dotnet run
+```
+
+---
+
+## Re-autenticación con Google
+
+Si el token expira o da error `invalid_grant`:
+
+```bash
+rm -rf ssas-oauth-drive/credentials/token_store/
+source .env && cd ssas-oauth-drive && dotnet run
+# abre el navegador para autenticar de nuevo
+```
+
+---
+
+## Seguridad
+
+- `.env` — credenciales reales, **nunca en git** (está en `.gitignore`)
+- `credentials/` — archivos OAuth de Google, **nunca en git**
+- `.env.example` — template vacío, sí se sube como documentación
