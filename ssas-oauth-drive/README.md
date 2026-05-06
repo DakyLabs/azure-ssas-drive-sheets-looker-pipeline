@@ -66,7 +66,7 @@ credentials/
 
 ## Destino en Drive
 
-- **Carpeta raíz:** ID `1SmU3RUaKVdNlN4P0WRNs_Yfh-qlf-GMm`
+- **Carpeta raíz:** ID `1SmU3RUaKVdNxxxxxxxxxxxxxxxxxxxxxxx`
 - **Estructura creada:** `20260408/1045/ventas_por_categoria_20260408_104500.csv`
 
 ## Reportes generados
