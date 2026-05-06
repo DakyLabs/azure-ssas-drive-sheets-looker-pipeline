@@ -2,6 +2,8 @@
 
 Pipeline .NET que extrae datos desde **Azure Analysis Services** y los sube a **Google Drive** como CSVs.
 
+> Repo: [github.com/DakyLabs/azure-ssas-drive-sheets-looker-pipeline](https://github.com/DakyLabs/azure-ssas-drive-sheets-looker-pipeline)
+
 ---
 
 ## Requisitos
